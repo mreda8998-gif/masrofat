@@ -114,6 +114,10 @@ button{font-family:inherit;font-size:16px;border:0;border-radius:10px;padding:12
 #rep .pg>.hd,#rep .pg>.sh,#rep .pg>.cards,#rep .pg>.tt,#rep .pg>table{position:relative;z-index:1}
 #rep .nt{font-size:10px;color:#6b6a64;line-height:16px;margin:0 0 12px;position:relative;z-index:1}
 #rep .ft{position:absolute;left:36px;right:36px;bottom:22px;border-top:1px solid #ddd9cf;padding-top:6px;font-size:10px;color:#6b6a64;display:flex;justify-content:space-between}
+.selr{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:8px;padding:7px 10px;margin-top:8px;font-size:14px;background:var(--bg)}
+.selr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.selr button{padding:7px 12px;font-size:13px;flex:none}
+.selhint{font-size:13px;color:var(--mu);margin-top:8px}
 </style>
 </head>
 <body>
@@ -171,7 +175,7 @@ button{font-family:inherit;font-size:16px;border:0;border-radius:10px;padding:12
 <label style="margin-top:12px">العلامة المائية في PDF</label><select id="wmm"><option value="s">واضحة (للشاشة)</option><option value="p">خفيفة (للطباعة)</option></select>
 <div class="row" style="margin-top:12px"><button class="sec" id="xl">📊 حمّل Excel</button><button class="sec" id="imp">📥 استورد Excel</button></div>
 </div>
-<div class="card"><div class="dsec">🧾 كشف حساب مقاول</div><p style="font-size:13px;color:var(--mu);line-height:20px;margin:0 0 10px">اختار مقاول واحد أو أكتر، وهيطلع كشف لكل واحد في صفحة لوحده: إجمالي المدفوع، التوزيع على البنود، المدفوع من كل شريك، وكل الدفعات بالتاريخ.</p><div class="chips" id="cchips"></div><div class="row"><div><label>من تاريخ (اختياري)</label><input type="date" id="cd1"></div><div><label>إلى تاريخ (اختياري)</label><input type="date" id="cd2"></div></div><button class="pri" id="cpdf">🖨️ اطبع كشف الحساب (PDF)</button></div>
+<div class="card"><div class="dsec">🧾 كشف حساب مقاول</div><p style="font-size:13px;color:var(--mu);line-height:20px;margin:0 0 10px">اختار مقاول واحد أو أكتر، وهيطلع كشف لكل واحد في صفحة لوحده: إجمالي المدفوع، التوزيع على البنود، المدفوع من كل شريك، وكل الدفعات بالتاريخ.</p><label>المقاولين في الكشف</label><select id="csel"></select><div id="cselList"></div><div class="row"><div><label>من تاريخ (اختياري)</label><input type="date" id="cd1"></div><div><label>إلى تاريخ (اختياري)</label><input type="date" id="cd2"></div></div><button class="pri" id="cpdf">🖨️ اطبع كشف الحساب (PDF)</button></div>
 </div>
 <input type="file" id="file" accept=".xlsx" style="display:none">
 
@@ -398,7 +402,7 @@ document.addEventListener("click",function(e){
  if(e.target.getAttribute("data-go"))setTab(e.target.getAttribute("data-go"));
  if(e.target.getAttribute("data-more")){DSHOW=DSHOW?0:1;renderDash()}
  if(e.target.getAttribute("data-tab"))setTab(e.target.getAttribute("data-tab"));
- var cs=e.target.getAttribute("data-cs");if(cs){var ci=CSEL.indexOf(cs);if(ci>=0)CSEL.splice(ci,1);else CSEL.push(cs);renderC()}
+ var cs=e.target.getAttribute("data-csr");if(cs){if(cs=="*")CSEL=[];else{var ci=CSEL.indexOf(cs);if(ci>=0)CSEL.splice(ci,1)}renderC()}
  var rq=e.target.closest?e.target.closest("[data-rcp]"):null;if(rq)openR(rq.getAttribute("data-rcp"));
  if(e.target.getAttribute("data-ed"))startEdit(e.target.getAttribute("data-ed"));
  if(x&&confirm("حذف المصروف؟")){rm(x)}
@@ -492,11 +496,15 @@ function conRows(nm){
 }
 function escq(v){return String(v).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
 function renderC(){
- var el=$("cchips");if(!el)return;
+ var sel=$("csel"),lst=$("cselList");if(!sel||!lst)return;
  var all=conNames();CSEL=CSEL.filter(function(nm){return all.indexOf(nm)>=0});
  var kn=all.filter(function(nm){return CSEL.indexOf(nm)>=0||conRows(nm).length>0});
- el.innerHTML=kn.length?kn.map(function(nm){return '<button class="chip'+(CSEL.indexOf(nm)>=0?' on':'')+'" data-cs="'+escq(nm)+'">'+nm+' · '+fm(sum(conRows(nm)))+'</button>'}).join(""):'<div class="empty">مفيش مقاولين مسجلين — ضيفهم من «إدارة الشركاء والأقسام والمقاولين»</div>';
+ var av=kn.filter(function(nm){return CSEL.indexOf(nm)<0});
+ sel.innerHTML='<option value="">'+(av.length?"— اختار مقاول —":"مفيش مقاولين ليهم دفعات في الفترة دي")+'</option>'+av.map(function(nm){return '<option value="'+escq(nm)+'">'+escq(nm)+' · '+fm(sum(conRows(nm)))+'</option>'}).join("");
+ sel.value="";
+ lst.innerHTML=CSEL.length?CSEL.map(function(nm){return '<div class="selr"><span>'+escq(nm)+' · '+fm(sum(conRows(nm)))+' ج.م</span><button class="sec" data-csr="'+escq(nm)+'">✕ إزالة</button></div>'}).join("")+(CSEL.length>1?'<button class="sec" data-csr="*" style="width:100%;margin-top:8px">مسح الكل</button>':""):'<div class="selhint">مفيش مقاول مختار — اختار من القائمة فوق.</div>';
 }
+$("csel").onchange=function(){var v=this.value;if(!v)return;if(CSEL.indexOf(v)<0)CSEL.push(v);renderC()};
 function conReport(){
  var names=CSEL.slice(),pages=[],pg=null,CAP=1031,RH=21,FH=25,TOP=66;
  function newPg(){pg={h:"",used:0};pages.push(pg)}
