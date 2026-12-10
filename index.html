@@ -112,6 +112,7 @@ button{font-family:inherit;font-size:16px;border:0;border-radius:10px;padding:12
 #rep .bar{height:8px;background:#e3f1ec;border-radius:4px;direction:ltr;width:120px;margin:0 auto;overflow:hidden}#rep .bar i{display:block;height:8px;background:#0f6e56;border-radius:4px}
 #rep .wm{position:absolute;left:50%;top:50%;width:520px;height:auto;transform:translate(-50%,-50%);opacity:.10;pointer-events:none;z-index:0}
 #rep .pg>.hd,#rep .pg>.sh,#rep .pg>.cards,#rep .pg>.tt,#rep .pg>table{position:relative;z-index:1}
+#rep .nt{font-size:10px;color:#6b6a64;line-height:16px;margin:0 0 12px;position:relative;z-index:1}
 #rep .ft{position:absolute;left:36px;right:36px;bottom:22px;border-top:1px solid #ddd9cf;padding-top:6px;font-size:10px;color:#6b6a64;display:flex;justify-content:space-between}
 </style>
 </head>
@@ -170,6 +171,7 @@ button{font-family:inherit;font-size:16px;border:0;border-radius:10px;padding:12
 <label style="margin-top:12px">العلامة المائية في PDF</label><select id="wmm"><option value="s">واضحة (للشاشة)</option><option value="p">خفيفة (للطباعة)</option></select>
 <div class="row" style="margin-top:12px"><button class="sec" id="xl">📊 حمّل Excel</button><button class="sec" id="imp">📥 استورد Excel</button></div>
 </div>
+<div class="card"><div class="dsec">🧾 كشف حساب مقاول</div><p style="font-size:13px;color:var(--mu);line-height:20px;margin:0 0 10px">اختار مقاول واحد أو أكتر، وهيطلع كشف لكل واحد في صفحة لوحده: إجمالي المدفوع، التوزيع على البنود، المدفوع من كل شريك، وكل الدفعات بالتاريخ.</p><div class="chips" id="cchips"></div><div class="row"><div><label>من تاريخ (اختياري)</label><input type="date" id="cd1"></div><div><label>إلى تاريخ (اختياري)</label><input type="date" id="cd2"></div></div><button class="pri" id="cpdf">🖨️ اطبع كشف الحساب (PDF)</button></div>
 </div>
 <input type="file" id="file" accept=".xlsx" style="display:none">
 
@@ -263,6 +265,7 @@ function render(){
  var names=[];E.forEach(function(x){if(names.indexOf(x.item)<0)names.push(x.item)});
  $("items").innerHTML=names.map(function(n){return '<option value="'+n+'">'}).join("");
  renderDash();
+ renderC();
 }
 var EID=null;
 function endEdit(){EID=null;$("add").textContent="➕ إضافة";$("cxl").style.display="none";RP=null;RSZ=0;RID=null;syncR()}
@@ -370,6 +373,7 @@ function setTab(t){
  $("vR").style.display=t=="r"?"":"none";
  var bs=$("tbs").children;for(var i=0;i<bs.length;i++)bs[i].className=bs[i].getAttribute("data-tab")==t?"on":"";
  if(t=="s")renderDash();
+ if(t=="r")renderC();
  window.scrollTo(0,0);
 }
 $("dpdf").onclick=function(){$("pdf").click()};
@@ -394,6 +398,7 @@ document.addEventListener("click",function(e){
  if(e.target.getAttribute("data-go"))setTab(e.target.getAttribute("data-go"));
  if(e.target.getAttribute("data-more")){DSHOW=DSHOW?0:1;renderDash()}
  if(e.target.getAttribute("data-tab"))setTab(e.target.getAttribute("data-tab"));
+ var cs=e.target.getAttribute("data-cs");if(cs){var ci=CSEL.indexOf(cs);if(ci>=0)CSEL.splice(ci,1);else CSEL.push(cs);renderC()}
  var rq=e.target.closest?e.target.closest("[data-rcp]"):null;if(rq)openR(rq.getAttribute("data-rcp"));
  if(e.target.getAttribute("data-ed"))startEdit(e.target.getAttribute("data-ed"));
  if(x&&confirm("حذف المصروف؟")){rm(x)}
@@ -451,12 +456,10 @@ function report(){
  var N=pages.length;
  $("rep").innerHTML=pages.map(function(p,i){return '<div class="pg"><img class="wm" src="'+WM+'" alt="" style="opacity:'+($("wmm")&&$("wmm").value=="p"?".045":".10")+'">'+p.h+'<div class="ft"><span>'+cname()+' · م. محمد رضا قنديل</span><span>صفحة '+(i+1)+' من '+N+'</span></div></div>'}).join("");
 }
-$("pdf").onclick=async function(){
- if(!E.length){$("msg").textContent="مفيش مصاريف";return}
+async function saveRep(fn){
  var dl=null;try{dl=await claude.use("downloads")}catch(e){}
  if(!dl){$("msg").textContent="الحفظ غير متاح هنا";return}
  try{
-  report();
   await Promise.all([].map.call($("rep").querySelectorAll("img"),function(m){return m.decode?m.decode().catch(function(){}):Promise.resolve()}));
   var els=$("rep").children,J=window.jspdf.jsPDF,pdf=new J("p","pt","a4"),W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight();
   for(var i=0;i<els.length;i++){
@@ -466,10 +469,93 @@ $("pdf").onclick=async function(){
    if(i)pdf.addPage();
    pdf.addImage(cv.toDataURL("image/jpeg",0.8),"JPEG",0,0,W,H,undefined,"FAST");
   }
-  await dl.save({filename:bname()+" "+dstamp()+".pdf",data:pdf.output("arraybuffer")});
+  await dl.save({filename:fn,data:pdf.output("arraybuffer")});
   $("msg").textContent="تم ✓";
  }catch(e){$("msg").textContent=(e&&e.code==="declined")?"تم الإلغاء":"حصل خطأ، جرب تاني"}
  $("rep").innerHTML="";
+}
+$("pdf").onclick=async function(){
+ if(!E.length){$("msg").textContent="مفيش مصاريف";return}
+ try{report()}catch(e){$("msg").textContent="حصل خطأ، جرب تاني";return}
+ await saveRep(bname()+" "+dstamp()+".pdf");
+};
+var CSEL=[],CD1="",CD2="";
+function conNames(){var kn=[];CONT.forEach(function(c){if(kn.indexOf(c[0])<0)kn.push(c[0])});E.forEach(function(x){if(x.con&&kn.indexOf(x.con)<0)kn.push(x.con)});return kn}
+function conRows(nm){
+ var c=null;CONT.forEach(function(y){if(y[0]==nm)c=y});
+ return E.filter(function(x){
+  if(CD1&&x.d<CD1)return false;
+  if(CD2&&x.d>CD2)return false;
+  if(c)return x.con?x.con==c[0]:c[1].some(function(k){return x.item.indexOf(k)>=0});
+  return x.con==nm;
+ }).sort(function(a,b){return a.d.localeCompare(b.d)||a.id-b.id});
+}
+function escq(v){return String(v).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")}
+function renderC(){
+ var el=$("cchips");if(!el)return;
+ var all=conNames();CSEL=CSEL.filter(function(nm){return all.indexOf(nm)>=0});
+ var kn=all.filter(function(nm){return CSEL.indexOf(nm)>=0||conRows(nm).length>0});
+ el.innerHTML=kn.length?kn.map(function(nm){return '<button class="chip'+(CSEL.indexOf(nm)>=0?' on':'')+'" data-cs="'+escq(nm)+'">'+nm+' · '+fm(sum(conRows(nm)))+'</button>'}).join(""):'<div class="empty">مفيش مقاولين مسجلين — ضيفهم من «إدارة الشركاء والأقسام والمقاولين»</div>';
+}
+function conReport(){
+ var names=CSEL.slice(),pages=[],pg=null,CAP=1031,RH=21,FH=25,TOP=66;
+ function newPg(){pg={h:"",used:0};pages.push(pg)}
+ function tdc(r,tx){return "<tr>"+r.map(function(x,i){return '<td'+(tx&&tx.indexOf(i)>=0?' class="tx"':'')+'>'+x+'</td>'}).join("")+"</tr>"}
+ function ftr(label,span,vals){return '<tr class="t"><td colspan="'+span+'" class="tx">'+label+'</td>'+vals.map(function(v){return "<td>"+v+"</td>"}).join("")+'</tr>'}
+ function place(s,force){
+  var f=s.foot.length;
+  if(!pg||force||(CAP-pg.used-TOP)<RH*3+f*FH)newPg();
+  var rows=s.rows.slice(),first=true;
+  while(true){
+   var avail=CAP-pg.used-TOP,take,last;
+   if(rows.length*RH+f*FH<=avail){take=rows.length;last=true}
+   else{take=Math.floor(avail/RH);if(take>=rows.length)take=rows.length-1;if(rows.length-take<=3&&take>6)take=rows.length-4;if(take<1)take=1;last=false}
+   var ch=rows.splice(0,take);
+   pg.h+='<div class="tt">'+s.title+(first?'':' (تابع)')+'</div><table><tr>'+s.head.map(function(x,i){return '<th'+(s.tx&&s.tx.indexOf(i)>=0?' class="tx"':'')+'>'+x+'</th>'}).join("")+ch.map(function(r){return tdc(r,s.tx)}).join("")+(last?s.foot.join(""):"")+'</table>';
+   pg.used+=TOP+take*RH+(last?f*FH:0);first=false;
+   if(last)break;newPg();
+  }
+ }
+ var now=new Date(),td2=("0"+now.getDate()).slice(-2)+"/"+("0"+(now.getMonth()+1)).slice(-2)+"/"+now.getFullYear();
+ var perTxt="الفترة: "+(CD1?fd(CD1):"من أول المسجل")+" – "+(CD2?fd(CD2):"لحد النهارده");
+ function head(t,sub){
+  return '<div class="hd"><div class="hr"><div class="h1">'+t+'</div><div class="h2">'+sub+'</div></div><div class="hl"><div>'+perTxt+'</div><div>تاريخ الكشف: '+td2+'</div><div>إعداد: م. محمد رضا قنديل</div></div></div>';
+ }
+ var TT=0;names.forEach(function(nm){TT+=sum(conRows(nm))});
+ if(names.length>1){
+  newPg();
+  var srows=[],TN=0;names.forEach(function(nm,k){var R0=conRows(nm),t0=sum(R0);TN+=R0.length;srows.push([k+1,escq(nm),R0.length,fm(t0),(TT?(t0/TT*100).toFixed(1):"0.0")+"%"])});
+  pg.h=head("كشوف حساب المقاولين",cname()+" · "+names.length+" مقاولين")
+   +'<div class="cards"><div class="cd g"><span>إجمالي المدفوع للمقاولين</span><b>'+fm(TT)+' ج.م</b></div><div class="cd"><span>عدد المقاولين</span><b>'+names.length+'</b></div><div class="cd"><span>عدد الدفعات</span><b>'+TN+'</b></div></div>'
+   +'<div class="nt">كل مقاول في كشف لوحده في الصفحات اللي بعدها · '+perTxt+'</div>';
+  pg.used=240;
+  place({title:"ملخص المقاولين",head:["م","المقاول","عدد الدفعات","الإجمالي (ج.م)","النسبة"],tx:[1],rows:srows,foot:[ftr("الاجمالي",3,[fm(TT),"100.0%"])]},false);
+ }
+ names.forEach(function(nm){
+  var R=conRows(nm),t=sum(R),last=R.length?R[R.length-1].d:"";
+  newPg();
+  pg.h=head("كشف حساب مقاول",cname()+" · "+escq(nm))
+   +'<div class="cards"><div class="cd g"><span>إجمالي المدفوع للمقاول</span><b>'+fm(t)+' ج.م</b></div><div class="cd"><span>عدد الدفعات</span><b>'+R.length+'</b></div><div class="cd"><span>آخر دفعة</span><b>'+(last?fd(last):"-")+'</b></div></div>'
+   +'<div class="nt">الكشف بيوضح اللي اتدفع للمقاول من واقع المصاريف المسجلة في البرنامج، مرتبة بالتاريخ.</div>';
+  pg.used=240;
+  var cats=[];R.forEach(function(x){if(cats.indexOf(x.cat)<0)cats.push(x.cat)});
+  var crows=cats.map(function(c){var rr=R.filter(function(x){return x.cat==c}),s2=sum(rr);return [c,rr.length,fm(s2),(t?(s2/t*100).toFixed(1):"0.0")+"%"]}).sort(function(a,b){return parseFloat(b[2].replace(/,/g,""))-parseFloat(a[2].replace(/,/g,""))});
+  place({title:"المدفوع حسب البند",head:["البند","عدد الدفعات","الإجمالي (ج.م)","النسبة"],tx:[0],rows:crows.length?crows:[["لا توجد دفعات في الفترة المحددة","-","-","-"]],foot:[ftr("الاجمالي",1,[R.length,fm(t),"100.0%"])]},false);
+  var wrows=WHO.filter(function(w){return R.some(function(x){return x.who==w})}).map(function(w){var s2=sum(R.filter(function(x){return x.who==w}));return [w,fm(s2),(t?(s2/t*100).toFixed(1):"0.0")+"%"]});
+  place({title:"المدفوع من كل شريك",head:["الشريك","المبلغ (ج.م)","النسبة"],tx:[0],rows:wrows.length?wrows:[["لا توجد دفعات","-","-"]],foot:[ftr("الاجمالي",1,[fm(t),"100.0%"])]},false);
+  place({title:"تفاصيل المدفوعات",head:["م","التاريخ","اليوم","البند","القسم","دفع","المبلغ (ج.م)"],tx:[3,4],rows:R.length?R.map(function(x,k){return [k+1,fd(x.d),wd(x.d),x.item,x.cat,x.who,fm(x.amt)]}):[["-","-","-","لا توجد دفعات في الفترة المحددة","-","-","-"]],foot:[ftr("اجمالي المدفوع للمقاول",6,[fm(t)])]},false);
+ });
+ var N=pages.length;
+ $("rep").innerHTML=pages.map(function(p,i){return '<div class="pg"><img class="wm" src="'+WM+'" alt="" style="opacity:'+($("wmm")&&$("wmm").value=="p"?".045":".10")+'">'+p.h+'<div class="ft"><span>'+cname()+' · م. محمد رضا قنديل</span><span>صفحة '+(i+1)+' من '+N+'</span></div></div>'}).join("");
+ return N;
+}
+$("cd1").onchange=function(){CD1=this.value;renderC()};
+$("cd2").onchange=function(){CD2=this.value;renderC()};
+$("cpdf").onclick=async function(){
+ if(!CSEL.length){$("msg").textContent="اختار مقاول واحد على الأقل";return}
+ try{if(!conReport()){$("msg").textContent="اختار مقاول واحد على الأقل";return}}catch(e){$("msg").textContent="حصل خطأ، جرب تاني";return}
+ var nm=(CSEL.length==1?"كشف حساب "+CSEL[0]:"كشوف حساب "+CSEL.length+" مقاولين").replace(/[\\\/:*?"<>|]/g,"-");
+ await saveRep(bname()+" - "+nm+" "+dstamp()+".pdf");
 };
 function ser(s){var p=s.split("-");return Math.round((Date.UTC(+p[0],p[1]-1,+p[2])-Date.UTC(1899,11,30))/864e5)}
 function unser(v){if(typeof v=="number"){var d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return d.toISOString().slice(0,10)}
@@ -603,6 +689,7 @@ function saveB(){if(DB)DB.collection("meta").doc("buildings").set({list:BLD}).ca
 function switchB(id){
  if(unE){unE();unE=null}if(unL){unL();unL=null}
  endEdit();CUR=id;clearF();E=[];try{localStorage.setItem("curB",id)}catch(e){}
+ CSEL=[];CD1="";CD2="";try{$("cd1").value="";$("cd2").value=""}catch(e){}
  if(location.hash.slice(1)!=id)location.hash=id;
  BR=[];WHO=DEF.who.slice();CATS=DEF.cats.slice();CONT=DEF.cont.map(function(x){return[x.n,x.k]});
  fillSel();renderBar();render();renderMgr();
